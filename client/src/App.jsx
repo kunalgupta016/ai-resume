@@ -1,14 +1,17 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/layout/Layout';
-import LandingPage from './pages/LandingPage';
-import DashboardPage from './pages/DashboardPage';
-import AuthPage from './pages/AuthPage';
-import ResumeAnalyzer from './pages/ResumeAnalyzer';
-import InterviewPractice from './pages/InterviewPractice';
-import History from './pages/History';
 import LoadingSpinner from './components/common/LoadingSpinner';
+
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const ResumeAnalyzer = lazy(() => import('./pages/ResumeAnalyzer'));
+const InterviewPractice = lazy(() => import('./pages/InterviewPractice'));
+const History = lazy(() => import('./pages/History'));
+const SharedCritiquePage = lazy(() => import('./pages/SharedCritiquePage'));
 
 function FullScreenLoader() {
   return (
@@ -38,16 +41,19 @@ function RootRoute() {
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
-      <Route path="/" element={<RootRoute />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="resume" element={<ProtectedRoute><ResumeAnalyzer /></ProtectedRoute>} />
-        <Route path="interview" element={<ProtectedRoute><InterviewPractice /></ProtectedRoute>} />
-        <Route path="history" element={<ProtectedRoute><History /></ProtectedRoute>} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" />} />
-    </Routes>
+    <Suspense fallback={<FullScreenLoader />}>
+      <Routes>
+        <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+        <Route path="/shared/:token" element={<SharedCritiquePage />} />
+        <Route path="/" element={<RootRoute />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="resume" element={<ProtectedRoute><ResumeAnalyzer /></ProtectedRoute>} />
+          <Route path="interview" element={<ProtectedRoute><InterviewPractice /></ProtectedRoute>} />
+          <Route path="history" element={<ProtectedRoute><History /></ProtectedRoute>} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </Suspense>
   );
 }
 
