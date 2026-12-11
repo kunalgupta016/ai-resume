@@ -1,26 +1,21 @@
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, RotateCcw } from 'lucide-react';
 
 export default function ErrorMessage({ message, onRetry }) {
   return (
-    <div className="animate-fade-in card p-6 border-danger/20 bg-danger/5 dark:bg-danger/10">
-      <div className="flex items-start gap-3">
-        <AlertCircle className="w-5 h-5 text-danger mt-0.5 shrink-0" />
-        <div className="flex-1">
-          <h4 className="text-sm font-semibold text-danger mb-1">Something went wrong</h4>
-          <p className="text-sm text-surface-600 dark:text-surface-400">
-            {message || 'An unexpected error occurred. Please try again.'}
-          </p>
-          {onRetry && (
-            <button
-              onClick={onRetry}
-              className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Try again
-            </button>
-          )}
-        </div>
+    <div className="p-4 rounded-xl bg-[#FEF2F2] dark:bg-red-950/30 border border-[#FECACA] dark:border-red-900/60 flex items-center justify-between gap-4 animate-fade-in">
+      <div className="flex items-center gap-3">
+        <AlertCircle className="w-4 h-4 text-[#B91C1C] dark:text-red-400 shrink-0" />
+        <p className="text-sm text-[#B91C1C] dark:text-red-300 font-medium">{message}</p>
       </div>
+      {onRetry && (
+        <button
+          onClick={onRetry}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-surface-900 border border-[#FECACA] dark:border-red-900/60 text-xs font-semibold text-[#B91C1C] dark:text-red-300 hover:bg-[#FEE2E2] transition-colors shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          Retry
+        </button>
+      )}
     </div>
   );
 }

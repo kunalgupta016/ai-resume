@@ -7,21 +7,11 @@ export default function DarkModeToggle() {
   return (
     <button
       onClick={toggleDarkMode}
-      className="relative w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 hover:bg-surface-100 dark:hover:bg-surface-800"
-      aria-label="Toggle dark mode"
+      className="w-9 h-9 rounded-lg flex items-center justify-center bg-[#FAF9F6] dark:bg-surface-800 border border-[#E5E2DC] dark:border-surface-700 text-[#57534E] dark:text-surface-300 hover:text-[#1C1917] dark:hover:text-white transition-colors"
+      aria-label="Toggle theme"
+      title={darkMode ? 'Switch to Paper Light' : 'Switch to Charcoal Dark'}
     >
-      <div className="relative w-5 h-5">
-        <Sun
-          className={`absolute inset-0 w-5 h-5 text-amber-500 transition-all duration-300 ${
-            darkMode ? 'opacity-0 rotate-90 scale-0' : 'opacity-100 rotate-0 scale-100'
-          }`}
-        />
-        <Moon
-          className={`absolute inset-0 w-5 h-5 text-primary-400 transition-all duration-300 ${
-            darkMode ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-0'
-          }`}
-        />
-      </div>
+      {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
     </button>
   );
 }

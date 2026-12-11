@@ -46,4 +46,6 @@ const interviewAttemptSchema = new mongoose.Schema({
   timestamps: true
 });
 
+interviewAttemptSchema.index({ userId: 1, createdAt: -1 });
+
 module.exports = mongoose.model('InterviewAttempt', interviewAttemptSchema);

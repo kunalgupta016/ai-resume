@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const multer = require('multer');
 require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
@@ -22,17 +23,31 @@ app.use('/api/interview', interviewRoutes);
 app.use('/api/history', historyRoutes);
 
 // Health check
-
-app.get('/',(req,res)=>{
-  res.send("Server is live");
-})
+app.get('/', (req, res) => {
+  res.send('Server is live');
+});
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    aiProvider: process.env.GROQ_API_KEY ? 'groq' : process.env.GEMINI_API_KEY ? 'gemini' : 'none',
+    timestamp: new Date().toISOString()
+  });
 });
 
 // Global error handler
 app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'File size must be under 5MB'
+      : err.message;
+    return res.status(400).json({ error: message });
+  }
+
+  if (err.name === 'ValidationError' || err.name === 'CastError') {
+    return res.status(400).json({ error: err.message });
+  }
+
   console.error('Error:', err.message);
   res.status(err.status || 500).json({
     error: err.message || 'Internal server error',
@@ -43,7 +58,12 @@ app.use((err, req, res, next) => {
 // Connect to MongoDB and start server
 const PORT = process.env.PORT || 5000;
 
-mongoose.connect(process.env.MONGODB_URI)
+if (!process.env.MONGODB_URI) {
+  console.error('❌ MONGODB_URI is not set in .env');
+  process.exit(1);
+}
+
+mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
   .then(() => {
     console.log('✅ Connected to MongoDB');
     app.listen(PORT, () => {

@@ -2,11 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23C2410C'/><text x='50%25' y='54%25' dominant-baseline='central' text-anchor='middle' font-family='Georgia, serif' font-size='58' font-weight='bold' fill='%23FAF9F6'>V</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="AI-powered resume analysis and interview practice. Get instant feedback on your resume and prepare for interviews with intelligent AI coaching." />
-    <meta name="theme-color" content="#4f46e5" />
-    <title>AI Resume & Interview Assistant</title>
+    <meta name="description" content="Viva Mind — Editorial resume review and structured technical interview practice." />
+    <meta name="theme-color" content="#FAF9F6" />
+    <title>Viva Mind — Resume & Interview Studio</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -17,36 +21,43 @@
           extend: {
             fontFamily: {
               sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+              serif: ['Newsreader', 'Georgia', 'serif'],
+              mono: ['JetBrains Mono', 'monospace'],
             },
             colors: {
+              paper: '#FAF9F6',
+              ink: '#1C1917',
+              stone: '#57534E',
+              hairline: '#E5E2DC',
               primary: {
-                50: '#eef2ff',
-                100: '#e0e7ff',
-                200: '#c7d2fe',
-                300: '#a5b4fc',
-                400: '#818cf8',
-                500: '#6366f1',
-                600: '#4f46e5',
-                700: '#4338ca',
-                800: '#3730a3',
-                900: '#312e81',
+                50: '#FFF7ED',
+                100: '#FFEDD5',
+                200: '#FED7AA',
+                300: '#FDBA74',
+                400: '#FB923C',
+                500: '#EA580C',
+                600: '#C2410C',
+                700: '#9A3412',
+                800: '#7C2D12',
+                900: '#431407',
+                950: '#2A1205',
               },
               surface: {
-                50: '#f8fafc',
-                100: '#f1f5f9',
-                200: '#e2e8f0',
-                300: '#cbd5e1',
-                400: '#94a3b8',
-                500: '#64748b',
-                600: '#475569',
-                700: '#334155',
-                800: '#1e293b',
-                900: '#0f172a',
-                950: '#020617',
+                50: '#FAF9F6',
+                100: '#F5F3EE',
+                200: '#E5E2DC',
+                300: '#D6D3CD',
+                400: '#A8A29E',
+                500: '#78716C',
+                600: '#57534E',
+                700: '#44403C',
+                800: '#292524',
+                900: '#1C1917',
+                950: '#141210',
               },
-              success: '#10b981',
-              warning: '#f59e0b',
-              danger: '#ef4444',
+              success: '#15803D',
+              warning: '#B45309',
+              danger: '#B91C1C',
             },
           },
         },

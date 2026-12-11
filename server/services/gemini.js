@@ -1,94 +1,178 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Groq = require('groq-sdk');
+const { computeAtsScore } = require('./atsScorer');
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const geminiModel = genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
+const groq = process.env.GROQ_API_KEY
+  ? new Groq({ apiKey: process.env.GROQ_API_KEY })
+  : null;
 
-const groq = process.env.GROQ_API_KEY ? new Groq({ apiKey: process.env.GROQ_API_KEY }) : null;
+const genAI = process.env.GEMINI_API_KEY
+  ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+  : null;
 
-async function generateWithFallback(prompt) {
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+
+function extractJson(rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('Empty AI response');
+  }
+  const cleaned = rawText
+    .replace(/```json\s*/gi, '')
+    .replace(/```\s*/g, '')
+    .trim();
+
   try {
-    // Try Gemini first
-    console.log("Attempting to generate with Gemini...");
-    const result = await geminiModel.generateContent(prompt);
-    return result.response.text();
-  } catch (geminiError) {
-    console.error("Gemini failed:", geminiError.message);
-    
-    if (!groq) {
-        throw new Error(`Gemini failed and Groq is not configured. Gemini Error: ${geminiError.message}`);
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
     }
-    
-    try {
-      // Fallback to Groq
-      console.log("Attempting to generate with Groq as fallback...");
-      const result = await groq.chat.completions.create({
-        messages: [
-          {
-            role: "user",
-            content: prompt,
-          },
-        ],
-        model: "llama3-8b-8192", // Groq fallback model
-        temperature: 0.5,
-        response_format: { type: "json_object" } // Using JSON mode as all prompts ask for JSON
-      });
-      return result.choices[0]?.message?.content || "";
-    } catch (groqError) {
-      console.error("Groq also failed:", groqError.message);
-      throw new Error("Both Gemini and Groq AI providers failed.");
-    }
+    throw new Error('Failed to parse AI response. Please try again.');
   }
 }
 
+async function generateWithAI(prompt) {
+  const errors = [];
+
+  if (groq) {
+    for (const model of GROQ_MODELS) {
+      try {
+        const result = await groq.chat.completions.create({
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a precise career coach and technical interviewer. Always respond with valid JSON only, with no markdown fences or extra commentary.'
+            },
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          model,
+          temperature: 0.4,
+          response_format: { type: 'json_object' }
+        });
+        const content = result.choices?.[0]?.message?.content;
+        if (content) return content;
+      } catch (err) {
+        errors.push(`Groq (${model}): ${err.message}`);
+      }
+    }
+  }
+
+  if (genAI) {
+    for (const modelName of GEMINI_MODELS) {
+      try {
+        const geminiModel = genAI.getGenerativeModel({ model: modelName });
+        const result = await geminiModel.generateContent(prompt);
+        const text = result.response.text();
+        if (text) return text;
+      } catch (err) {
+        errors.push(`Gemini (${modelName}): ${err.message}`);
+      }
+    }
+  }
+
+  if (errors.length === 0) {
+    throw new Error('No AI provider configured. Please set GROQ_API_KEY or GEMINI_API_KEY.');
+  }
+
+  throw new Error(`AI generation failed: ${errors.join(' | ')}`);
+}
+
+const clamp = (val, min, max, fallback) => {
+  const num = Number(val);
+  if (Number.isNaN(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+};
+
+const toStringList = (arr, maxItems = 5) => {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .map((item) => (typeof item === 'string' ? item.trim() : String(item || '').trim()))
+    .filter(Boolean)
+    .slice(0, maxItems);
+};
 
 /**
  * Analyze resume text and return structured feedback
  */
-async function analyzeResume(resumeText) {
-  const prompt = `You are an expert resume reviewer and career advisor. Analyze the following resume text and provide a detailed evaluation.
+async function analyzeResume(resumeText, targetRole = '', jobDescription = '') {
+  const truncatedText = String(resumeText || '').trim().slice(0, 15000);
+  const safeJd = String(jobDescription || '').trim().slice(0, 6000);
+  const roleContext = targetRole
+    ? `Target Job Role: "${targetRole.trim()}"\nEvaluate how well this resume aligns with the target role.`
+    : 'Evaluate for general industry best practices and ATS compatibility.';
+  const jdContext = safeJd
+    ? `\nTarget Job Description:\n"""\n${safeJd}\n"""\n`
+    : '';
 
+  const deterministic = computeAtsScore(truncatedText, safeJd);
+
+  const prompt = `You are an expert resume reviewer, ATS specialist, and career advisor. Analyze the following resume text and provide a detailed, actionable evaluation.
+
+${roleContext}
+${jdContext}
 Resume Text:
 """
-${resumeText}
+${truncatedText}
 """
 
-Respond ONLY with a valid JSON object in this exact format (no markdown, no code fences):
+Respond ONLY with a valid JSON object in this exact format:
 {
-  "score": <number between 0 and 100>,
+  "score": <integer between 0 and 100>,
+  "atsScore": <integer between 0 and 100>,
+  "summary": "<2-sentence executive summary of the resume's overall readiness>",
   "strengths": ["strength 1", "strength 2", "strength 3", "strength 4", "strength 5"],
   "weaknesses": ["weakness 1", "weakness 2", "weakness 3", "weakness 4", "weakness 5"],
   "suggestions": ["suggestion 1", "suggestion 2", "suggestion 3", "suggestion 4", "suggestion 5"]
 }
 
 Evaluation criteria:
-- Content quality and relevance
-- Formatting and structure
-- Use of action verbs and quantified achievements
-- Skills presentation
-- Overall impression and ATS compatibility
+- Content quality, clarity, and relevance
+- Formatting, readability, and ATS compatibility
+- Use of strong action verbs and quantified achievements (metrics, percentages, impact)
+- Skills presentation and technical depth
+- Provide exactly 5 specific, actionable items for strengths, weaknesses, and suggestions.`;
 
-Provide exactly 5 items for each category. Be specific and actionable.`;
+  const raw = await generateWithAI(prompt);
+  const parsed = extractJson(raw);
 
-  const response = await generateWithFallback(prompt);
-  
-  // Clean the response - remove markdown code fences if present
-  const cleaned = response.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-  
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error('Failed to parse AI response. Please try again.');
-  }
+  const aiScore = clamp(parsed.score, 0, 100, 70);
+  const aiAtsScore = clamp(parsed.atsScore, 0, 100, aiScore);
+  const blendedAtsScore = clamp(
+    Math.round(deterministic.atsScore * 0.65 + aiAtsScore * 0.35),
+    0,
+    100,
+    deterministic.atsScore
+  );
+
+  return {
+    score: aiScore,
+    atsScore: blendedAtsScore,
+    atsBreakdown: deterministic.breakdown,
+    summary:
+      typeof parsed.summary === 'string' && parsed.summary.trim()
+        ? parsed.summary.trim()
+        : 'Resume analyzed successfully. Review the detailed strengths, weaknesses, and suggestions below.',
+    strengths: toStringList(parsed.strengths, 5),
+    weaknesses: toStringList(parsed.weaknesses, 5),
+    suggestions: toStringList(parsed.suggestions, 5)
+  };
 }
 
 /**
  * Generate interview questions for a given job role
  */
 async function generateQuestions(jobRole) {
-  const prompt = `You are an expert technical interviewer. Generate interview questions for the role of "${jobRole}".
+  const safeRole = String(jobRole || '').trim().slice(0, 100);
+  const prompt = `You are an expert technical interviewer. Generate 15 realistic interview questions for the role of "${safeRole}".
 
-Respond ONLY with a valid JSON object in this exact format (no markdown, no code fences):
+Respond ONLY with a valid JSON object in this exact format:
 {
   "questions": [
     {"question": "question text", "difficulty": "easy"},
@@ -110,56 +194,81 @@ Respond ONLY with a valid JSON object in this exact format (no markdown, no code
 }
 
 Requirements:
-- Generate exactly 5 Easy, 5 Medium, and 5 Hard questions
-- Easy: fundamental concepts and basic knowledge
-- Medium: practical application and problem-solving
-- Hard: advanced system design, optimization, and deep expertise
-- Questions should be relevant to the "${jobRole}" role
-- Make questions realistic and commonly asked in real interviews`;
+- Generate exactly 5 easy, 5 medium, and 5 hard questions
+- Easy: fundamental concepts and core knowledge
+- Medium: practical application, debugging, and problem-solving
+- Hard: advanced architecture, system design, trade-offs, and optimization
+- Questions must be highly relevant to "${safeRole}".`;
 
-  const response = await generateWithFallback(prompt);
-  const cleaned = response.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-  
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error('Failed to parse AI response. Please try again.');
+  const raw = await generateWithAI(prompt);
+  const parsed = extractJson(raw);
+
+  const validDifficulties = new Set(['easy', 'medium', 'hard']);
+  const questions = Array.isArray(parsed.questions)
+    ? parsed.questions
+        .filter((q) => q && typeof q.question === 'string' && q.question.trim())
+        .map((q) => ({
+          question: q.question.trim(),
+          difficulty: validDifficulties.has(String(q.difficulty).toLowerCase())
+            ? String(q.difficulty).toLowerCase()
+            : 'medium'
+        }))
+    : [];
+
+  if (questions.length === 0) {
+    throw new Error('AI did not return valid interview questions. Please try again.');
   }
+
+  return { questions };
 }
 
 /**
  * Evaluate a user's answer to an interview question
  */
-async function evaluateAnswer(question, answer, jobRole, difficulty) {
-  const prompt = `You are an expert technical interviewer evaluating a candidate's answer for the role of "${jobRole}".
+async function evaluateAnswer(question, answer, jobRole, difficulty = 'medium') {
+  const safeQuestion = String(question || '').trim().slice(0, 1000);
+  const safeAnswer = String(answer || '').trim().slice(0, 6000);
+  const safeRole = String(jobRole || '').trim().slice(0, 100);
 
-Question (${difficulty}): "${question}"
-Candidate's Answer: "${answer}"
+  const prompt = `You are an expert technical interviewer evaluating a candidate's answer for the role of "${safeRole}".
 
-Respond ONLY with a valid JSON object in this exact format (no markdown, no code fences):
+Question (${difficulty}): "${safeQuestion}"
+Candidate's Answer: "${safeAnswer}"
+
+Respond ONLY with a valid JSON object in this exact format:
 {
-  "score": <number between 1 and 10>,
-  "feedback": "detailed constructive feedback about the answer",
-  "betterAnswer": "a comprehensive ideal answer to this question"
+  "score": <integer between 1 and 10>,
+  "feedback": "detailed constructive feedback highlighting what was good and what was missing",
+  "betterAnswer": "a comprehensive, well-structured ideal answer to this question"
 }
 
 Evaluation criteria:
-- Accuracy and correctness
-- Depth of understanding
-- Clarity of explanation
-- Relevance to the question
-- Completeness
+- Technical accuracy and correctness
+- Depth of understanding and trade-offs
+- Clarity and structure of explanation
+- Completeness and practical relevance`;
 
-Be fair but thorough in your evaluation. Provide actionable feedback.`;
+  const raw = await generateWithAI(prompt);
+  const parsed = extractJson(raw);
 
-  const response = await generateWithFallback(prompt);
-  const cleaned = response.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-  
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error('Failed to parse AI response. Please try again.');
-  }
+  return {
+    score: clamp(parsed.score, 1, 10, 5),
+    feedback:
+      typeof parsed.feedback === 'string' && parsed.feedback.trim()
+        ? parsed.feedback.trim()
+        : 'Answer evaluated.',
+    betterAnswer:
+      typeof parsed.betterAnswer === 'string' && parsed.betterAnswer.trim()
+        ? parsed.betterAnswer.trim()
+        : ''
+  };
 }
 
-module.exports = { analyzeResume, generateQuestions, evaluateAnswer };
+module.exports = {
+  analyzeResume,
+  generateQuestions,
+  evaluateAnswer,
+  generateWithAI,
+  extractJson,
+  clamp
+};
