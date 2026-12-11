@@ -2,13 +2,11 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Groq = require('groq-sdk');
 const { computeAtsScore } = require('./atsScorer');
 
-const groq = process.env.GROQ_API_KEY
-  ? new Groq({ apiKey: process.env.GROQ_API_KEY })
-  : null;
+const groqKey = (process.env.GROQ_API_KEY || '').trim();
+const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
 
-const genAI = process.env.GEMINI_API_KEY
-  ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
-  : null;
+const groq = groqKey ? new Groq({ apiKey: groqKey }) : null;
+const genAI = geminiKey ? new GoogleGenerativeAI(geminiKey) : null;
 
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
