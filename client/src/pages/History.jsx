@@ -1,8 +1,24 @@
 import { useState, useEffect, useRef } from 'react';
-import { FileText, MessageSquare, Trash2, Trophy, X, CheckCircle2, AlertTriangle, PenLine, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  FileText,
+  MessageSquare,
+  Trash2,
+  Trophy,
+  X,
+  CheckCircle2,
+  AlertTriangle,
+  PenLine,
+  ChevronRight,
+  GitCompareArrows,
+  Target,
+  AlertCircle,
+  Play
+} from 'lucide-react';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import ErrorMessage from '../components/common/ErrorMessage';
 import ProgressTrendChart from '../components/history/ProgressTrendChart';
+import ResumeVersionDiff from '../components/history/ResumeVersionDiff';
 import {
   getHistorySummary,
   getResumeById,
@@ -12,6 +28,7 @@ import {
 } from '../services/api';
 
 export default function History() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('resumes');
   const [resumes, setResumes] = useState([]);
   const [interviews, setInterviews] = useState([]);
@@ -20,6 +37,7 @@ export default function History() {
   const [error, setError] = useState('');
   const [selectedResume, setSelectedResume] = useState(null);
   const [selectedInterview, setSelectedInterview] = useState(null);
+  const [showVersionDiff, setShowVersionDiff] = useState(false);
   const detailCache = useRef({ resumes: {}, interviews: {} });
 
   useEffect(() => {
@@ -162,29 +180,46 @@ export default function History() {
 
       {!loading && <ProgressTrendChart resumes={resumes} interviews={interviews} />}
 
-      <div className="inline-flex gap-1 p-1 rounded-lg bg-white dark:bg-surface-900 border border-[#E5E2DC] dark:border-surface-800">
-        <button
-          onClick={() => setActiveTab('resumes')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors
-            ${activeTab === 'resumes'
-              ? 'bg-[#FAF9F6] dark:bg-surface-800 text-[#1C1917] dark:text-white border border-[#E5E2DC] dark:border-surface-700'
-              : 'text-[#57534E] hover:text-[#1C1917] dark:hover:text-white'
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex gap-1 p-1 rounded-lg bg-white dark:bg-surface-900 border border-[#E5E2DC] dark:border-surface-800">
+          <button
+            onClick={() => setActiveTab('resumes')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors
+              ${activeTab === 'resumes'
+                ? 'bg-[#FAF9F6] dark:bg-surface-800 text-[#1C1917] dark:text-white border border-[#E5E2DC] dark:border-surface-700'
+                : 'text-[#57534E] hover:text-[#1C1917] dark:hover:text-white'
+              }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Resumes ({resumes.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('interviews')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors
+              ${activeTab === 'interviews'
+                ? 'bg-[#FAF9F6] dark:bg-surface-800 text-[#1C1917] dark:text-white border border-[#E5E2DC] dark:border-surface-700'
+                : 'text-[#57534E] hover:text-[#1C1917] dark:hover:text-white'
+              }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            Interviews ({interviews.length})
+          </button>
+        </div>
+
+        {activeTab === 'resumes' && resumes.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => setShowVersionDiff((prev) => !prev)}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+              showVersionDiff
+                ? 'bg-[#FFF7ED] dark:bg-[#2A1710] border-[#FED7AA] dark:border-primary-800/60 text-[#C2410C] dark:text-primary-400'
+                : 'bg-white dark:bg-surface-900 border-[#E5E2DC] dark:border-surface-800 text-[#1C1917] dark:text-white hover:bg-[#FAF9F6] dark:hover:bg-surface-800'
             }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          Resumes ({resumes.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('interviews')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors
-            ${activeTab === 'interviews'
-              ? 'bg-[#FAF9F6] dark:bg-surface-800 text-[#1C1917] dark:text-white border border-[#E5E2DC] dark:border-surface-700'
-              : 'text-[#57534E] hover:text-[#1C1917] dark:hover:text-white'
-            }`}
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          Interviews ({interviews.length})
-        </button>
+          >
+            <GitCompareArrows className="w-3.5 h-3.5 text-[#C2410C]" />
+            Compare Versions
+          </button>
+        )}
       </div>
 
       {error && <ErrorMessage message={error} onRetry={fetchHistory} />}
@@ -196,7 +231,15 @@ export default function History() {
       ) : (
         <div className="space-y-3 animate-fade-in">
           {activeTab === 'resumes' && (
-            resumes.length === 0 ? (
+            <>
+              {showVersionDiff && resumes.length >= 2 && (
+                <ResumeVersionDiff
+                  resumes={resumes}
+                  detailCache={detailCache}
+                  onClose={() => setShowVersionDiff(false)}
+                />
+              )}
+              {resumes.length === 0 ? (
               <div className="card p-12 text-center">
                 <FileText className="w-9 h-9 text-[#A8A29E] mx-auto mb-3" />
                 <p className="text-sm text-[#57534E]">No resume reviews recorded yet</p>
@@ -236,7 +279,8 @@ export default function History() {
                   </div>
                 </div>
               ))
-            )
+            )}
+            </>
           )}
 
           {activeTab === 'interviews' && (
@@ -272,6 +316,19 @@ export default function History() {
                     <span className="hidden sm:inline font-mono text-xs font-medium text-[#57534E]">
                       {i.overallScore}% · {i.answerCount ?? i.answers?.length ?? 0}/{i.questionCount ?? i.questions?.length ?? 0}
                     </span>
+                    {!i.completed && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/interview?resumeAttempt=${i._id}`);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#FFF7ED] dark:bg-[#2A1710] border border-[#FED7AA] dark:border-primary-800/60 text-[#C2410C] dark:text-primary-400 hover:bg-[#FFEDD5] dark:hover:bg-[#3A1E14] transition-colors"
+                      >
+                        <Play className="w-3 h-3" />
+                        Resume
+                      </button>
+                    )}
                     <button
                       onClick={(e) => handleDeleteInterview(e, i._id)}
                       className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
@@ -357,6 +414,63 @@ export default function History() {
                       ))}
                     </ul>
                   </div>
+
+                  {selectedResume.jdMatch && (
+                    <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-surface-800/60 border border-[#E5E2DC] dark:border-surface-800 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#C2410C]">
+                          <Target className="w-3.5 h-3.5" /> JD Match
+                        </h4>
+                        {selectedResume.jdMatch.matchScore != null && (
+                          <span className={`px-2.5 py-0.5 rounded-md border font-mono text-xs font-bold ${getScoreColor(selectedResume.jdMatch.matchScore)}`}>
+                            {Math.round(selectedResume.jdMatch.matchScore)}% Match
+                          </span>
+                        )}
+                      </div>
+
+                      {selectedResume.jdMatch.gapSummary && (
+                        <p className="text-xs text-[#57534E] dark:text-surface-300 leading-relaxed">
+                          {selectedResume.jdMatch.gapSummary}
+                        </p>
+                      )}
+
+                      {(selectedResume.jdMatch.matchedKeywords || []).length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
+                            <CheckCircle2 className="w-3 h-3" /> Matched Keywords
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedResume.jdMatch.matchedKeywords.map((kw, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded text-xs font-medium bg-[#F0FDF4] dark:bg-emerald-950/30 border border-[#BBF7D0] dark:border-emerald-800/60 text-[#15803D] dark:text-emerald-300"
+                              >
+                                {kw}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {(selectedResume.jdMatch.missingKeywords || []).length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
+                            <AlertCircle className="w-3 h-3" /> Missing Keywords
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedResume.jdMatch.missingKeywords.map((kw, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded text-xs font-medium bg-[#FFFBEB] dark:bg-amber-950/30 border border-[#FDE68A] dark:border-amber-800/60 text-[#B45309] dark:text-amber-300"
+                              >
+                                {kw}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             )}
