@@ -41,6 +41,18 @@ const resumeAnalysisSchema = new mongoose.Schema({
   suggestions: [{
     type: String
   }],
+  jdMatch: {
+    type: mongoose.Schema.Types.Mixed
+  },
+  shareToken: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
+  isShared: {
+    type: Boolean,
+    default: false
+  },
   rawText: {
     type: String
   }

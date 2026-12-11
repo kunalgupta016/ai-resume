@@ -1,6 +1,8 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 require('dotenv').config();
 
@@ -11,15 +13,84 @@ const historyRoutes = require('./routes/history');
 
 const app = express();
 
-// Middleware
-app.use(cors());
+app.set('trust proxy', 1);
+
+// Security headers
+app.use(helmet());
+
+// Strict CORS
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.CLIENT_URL
+    ? process.env.CLIENT_URL.split(',').map((o) => o.trim()).filter(Boolean)
+    : [])
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true
+}));
+
+// Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Recursive NoSQL-injection sanitizer
+function sanitizeNoSql(value) {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeNoSql);
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date) && !Buffer.isBuffer(value)) {
+    const clean = {};
+    for (const key of Object.keys(value)) {
+      if (key.startsWith('$') || key.includes('.')) {
+        continue;
+      }
+      clean[key] = sanitizeNoSql(value[key]);
+    }
+    return clean;
+  }
+  return value;
+}
+
+app.use((req, res, next) => {
+  if (req.body && typeof req.body === 'object') {
+    req.body = sanitizeNoSql(req.body);
+  }
+  if (req.query && typeof req.query === 'object') {
+    req.query = sanitizeNoSql(req.query);
+  }
+  if (req.params && typeof req.params === 'object') {
+    req.params = sanitizeNoSql(req.params);
+  }
+  next();
+});
+
+// Rate limiters
+const createLimiter = (max, message) => rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: message }
+});
+
+const authLimiter = createLimiter(20, 'Too many authentication requests. Please try again later.');
+const aiLimiter = createLimiter(30, 'Too many AI requests. Please try again later.');
+const apiLimiter = createLimiter(200, 'Too many requests. Please try again later.');
+
+app.use('/api', apiLimiter);
+
 // Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/resume', resumeRoutes);
-app.use('/api/interview', interviewRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/resume', aiLimiter, resumeRoutes);
+app.use('/api/interview', aiLimiter, interviewRoutes);
 app.use('/api/history', historyRoutes);
 
 // Health check

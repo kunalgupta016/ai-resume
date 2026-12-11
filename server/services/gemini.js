@@ -84,6 +84,72 @@ async function generateWithAI(prompt) {
   throw new Error(`AI generation failed: ${errors.join(' | ')}`);
 }
 
+async function streamWithAI(prompt, onToken) {
+  const errors = [];
+
+  if (groq) {
+    for (const model of GROQ_MODELS) {
+      try {
+        const stream = await groq.chat.completions.create({
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a precise career coach and technical interviewer. Always respond with valid JSON only, with no markdown fences or extra commentary.'
+            },
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          model,
+          temperature: 0.4,
+          response_format: { type: 'json_object' },
+          stream: true
+        });
+
+        let fullContent = '';
+        for await (const chunk of stream) {
+          const token = chunk.choices?.[0]?.delta?.content || '';
+          if (token) {
+            fullContent += token;
+            if (typeof onToken === 'function') {
+              onToken(token);
+            }
+          }
+        }
+        if (fullContent) return fullContent;
+      } catch (err) {
+        errors.push(`Groq (${model}): ${err.message}`);
+      }
+    }
+  }
+
+  if (genAI) {
+    for (const modelName of GEMINI_MODELS) {
+      try {
+        const geminiModel = genAI.getGenerativeModel({ model: modelName });
+        const result = await geminiModel.generateContent(prompt);
+        const text = result.response.text();
+        if (text) {
+          if (typeof onToken === 'function') {
+            onToken(text);
+          }
+          return text;
+        }
+      } catch (err) {
+        errors.push(`Gemini (${modelName}): ${err.message}`);
+      }
+    }
+  }
+
+  if (errors.length === 0) {
+    throw new Error('No AI provider configured. Please set GROQ_API_KEY or GEMINI_API_KEY.');
+  }
+
+  throw new Error(`AI generation failed: ${errors.join(' | ')}`);
+}
+
 const clamp = (val, min, max, fallback) => {
   const num = Number(val);
   if (Number.isNaN(num)) return fallback;
@@ -98,10 +164,7 @@ const toStringList = (arr, maxItems = 5) => {
     .slice(0, maxItems);
 };
 
-/**
- * Analyze resume text and return structured feedback
- */
-async function analyzeResume(resumeText, targetRole = '', jobDescription = '') {
+function buildAnalyzeResumeContext(resumeText, targetRole = '', jobDescription = '') {
   const truncatedText = String(resumeText || '').trim().slice(0, 15000);
   const safeJd = String(jobDescription || '').trim().slice(0, 6000);
   const roleContext = targetRole
@@ -139,7 +202,10 @@ Evaluation criteria:
 - Skills presentation and technical depth
 - Provide exactly 5 specific, actionable items for strengths, weaknesses, and suggestions.`;
 
-  const raw = await generateWithAI(prompt);
+  return { prompt, deterministic };
+}
+
+function formatAnalyzeResumeResult(raw, deterministic) {
   const parsed = extractJson(raw);
 
   const aiScore = clamp(parsed.score, 0, 100, 70);
@@ -163,6 +229,17 @@ Evaluation criteria:
     weaknesses: toStringList(parsed.weaknesses, 5),
     suggestions: toStringList(parsed.suggestions, 5)
   };
+}
+
+/**
+ * Analyze resume text and return structured feedback
+ */
+async function analyzeResume(resumeText, targetRole = '', jobDescription = '', onToken = null) {
+  const { prompt, deterministic } = buildAnalyzeResumeContext(resumeText, targetRole, jobDescription);
+  const raw = typeof onToken === 'function'
+    ? await streamWithAI(prompt, onToken)
+    : await generateWithAI(prompt);
+  return formatAnalyzeResumeResult(raw, deterministic);
 }
 
 /**
@@ -225,7 +302,7 @@ Requirements:
 /**
  * Evaluate a user's answer to an interview question
  */
-async function evaluateAnswer(question, answer, jobRole, difficulty = 'medium') {
+async function evaluateAnswer(question, answer, jobRole, difficulty = 'medium', onToken = null) {
   const safeQuestion = String(question || '').trim().slice(0, 1000);
   const safeAnswer = String(answer || '').trim().slice(0, 6000);
   const safeRole = String(jobRole || '').trim().slice(0, 100);
@@ -248,7 +325,9 @@ Evaluation criteria:
 - Clarity and structure of explanation
 - Completeness and practical relevance`;
 
-  const raw = await generateWithAI(prompt);
+  const raw = typeof onToken === 'function'
+    ? await streamWithAI(prompt, onToken)
+    : await generateWithAI(prompt);
   const parsed = extractJson(raw);
 
   return {
@@ -269,6 +348,7 @@ module.exports = {
   generateQuestions,
   evaluateAnswer,
   generateWithAI,
+  streamWithAI,
   extractJson,
   clamp
 };
